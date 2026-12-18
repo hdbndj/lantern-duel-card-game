@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Duel — a tiny card game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    font-family: Georgia, "Times New Roman", serif;
+    background: radial-gradient(1200px 700px at 50% -10%, #3a2b55 0%, #1c1530 55%, #120d20 100%);
+    color: #f3ead8; min-height: 100vh; overflow-x: hidden;
+  }
+  .lanterns { position: fixed; inset: 0; pointer-events: none; opacity: .55; }
+  .lanterns span {
+    position: absolute; width: 14px; height: 18px; border-radius: 50%;
+    background: radial-gradient(circle at 50% 40%, #ffe9a8, #f59e42 70%, transparent 72%);
+    filter: blur(.4px); animation: drift 9s ease-in-out infinite alternate;
+  }
+  @keyframes drift { from { transform: translateY(0);} to { transform: translateY(-26px);} }
+  main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 40px; position: relative; }
+  h1 { font-size: 44px; letter-spacing: 2px; text-align: center; color: #ffd98a;
+       text-shadow: 0 2px 18px rgba(245,158,66,.45); }
+  .tagline { text-align: center; color: #cbbfe3; margin: 8px 0 22px; font-style: italic; }
+  .screen { display: none; } .screen.on { display: block; }
+  .panel {
+    background: rgba(255,248,232,.06); border: 1px solid rgba(255,217,138,.35);
+    border-radius: 16px; padding: 26px; max-width: 640px; margin: 30px auto; text-align: center;
+    box-shadow: 0 18px 50px rgba(0,0,0,.45);
+  }
+  .panel h2 { font-size: 34px; color: #ffd98a; margin-bottom: 12px; }
+  .panel p { line-height: 1.65; color: #e8ddc8; margin-bottom: 14px; }
+  button {
+    font-family: inherit; cursor: pointer; border: 1px solid #f0b95c; color: #2a1a05;
+    background: linear-gradient(#ffd98a, #f0a94e); border-radius: 999px;
+    padding: 12px 30px; font-size: 18px; font-weight: bold; letter-spacing: 1px;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .bar {
+    display: flex; justify-content: space-between; align-items: center; gap: 14px;
+    background: rgba(0,0,0,.32); border: 1px solid rgba(255,217,138,.28);
+    border-radius: 14px; padding: 12px 18px; margin-bottom: 14px; flex-wrap: wrap;
+  }
+  .who { font-size: 20px; } .who b { color: #ffd98a; }
+  .life { font-size: 22px; } .hearts { color: #ff8fa3; letter-spacing: 2px; }
+  .shield { color: #9fd8ff; } .energy { color: #ffe9a8; letter-spacing: 3px; font-size: 20px; }
+  .meta { color: #cbbfe3; font-size: 15px; }
+  .hand { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; min-height: 196px; padding: 8px 0; }
+  .card {
+    width: 148px; height: 196px; border-radius: 14px; padding: 12px; position: relative;
+    background: linear-gradient(160deg, #fff8e8, #f2dfba); color: #33240f;
+    border: 2px solid #c99b4a; box-shadow: 0 10px 24px rgba(0,0,0,.45);
+    transition: transform .15s ease, box-shadow .15s ease; text-align: left;
+  }
+  .card.playable { cursor: pointer; }
+  .card.playable:hover { transform: translateY(-12px) rotate(-1deg);
+    box-shadow: 0 20px 34px rgba(245,158,66,.35); }
+  .card.unaffordable { opacity: .55; }
+  .card .cost {
+    position: absolute; top: -10px; left: -10px; width: 34px; height: 34px; border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #ffe9a8, #e07f2e); color: #fff;
+    display: grid; place-items: center; font-weight: bold; font-size: 18px;
+    border: 2px solid #fff3d6; box-shadow: 0 4px 10px rgba(0,0,0,.4);
+  }
+  .card .suit { font-size: 40px; text-align: center; margin: 14px 0 4px; }
+  .card .name { font-weight: bold; font-size: 18px; text-align: center; }
+  .card .kind { text-align: center; color: #8a6a33; font-size: 13px; letter-spacing: 2px;
+    text-transform: uppercase; margin: 3px 0 10px; }
+  .card .text { font-size: 14.5px; line-height: 1.45; text-align: center; }
+  .card .key { position: absolute; bottom: 8px; right: 12px; color: #a5834d; font-size: 13px; }
+  .back {
+    background: repeating-linear-gradient(45deg, #4b3673 0 10px, #3a2b55 10px 20px);
+    border-color: #8f76c4; color: #ffd98a; display: grid; place-items: center; font-size: 44px;
+  }
+  .controls { display: flex; justify-content: center; gap: 16px; align-items: center; margin: 10px 0 16px; }
+  #log {
+    background: rgba(0,0,0,.35); border: 1px solid rgba(255,217,138,.22); border-radius: 12px;
+    padding: 12px 18px; height: 104px; overflow-y: auto; font-size: 15.5px; line-height: 1.55;
+  }
+  #log .foe { color: #ffb3c1; } #log .you { color: #b7e4c7; } #log .sys { color: #cbbfe3; }
+  .hint { text-align: center; color: #a99bc9; font-size: 14px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<div class="lanterns" id="lanterns"></div>
+<main>
+  <h1>🏮 Lantern Duel</h1>
+  <p class="tagline">Light your lanterns. Snuff out the Keeper's. A five-minute duel of cards.</p>
+
+  <section id="title" class="screen on">
+    <div class="panel">
+      <h2>The Night Market Awaits</h2>
+      <p>You and the Lantern Keeper each hold <b>20 life</b>. Every turn you gain
+         <b>3 energy</b> (shown as lanterns) and draw a card. Play cards from your hand —
+         strike, shield, mend, or draw — then end your turn and watch the Keeper answer.</p>
+      <p>First to bring the other to 0 life wins the market's brightest lantern.</p>
+      <button id="startBtn">▶ &nbsp;Begin the Duel</button>
+      <p class="hint">Mouse: click a card. Keyboard: 1–7 play a card, Space ends your turn.</p>
+    </div>
+  </section>
+
+  <section id="table" class="screen">
+    <div class="bar">
+      <span class="who">🧙 <b>The Lantern Keeper</b></span>
+      <span class="life"><span class="hearts" id="foeHearts"></span> <span id="foeLife"></span>
+        <span class="shield" id="foeShield"></span></span>
+      <span class="meta" id="foeMeta"></span>
+    </div>
+    <div class="hand" id="foeHand"></div>
+
+    <div class="controls">
+      <span class="energy" id="energy" title="Your energy"></span>
+      <button id="endBtn">End Turn ⏭</button>
+      <span class="meta" id="turnMeta"></span>
+    </div>
+
+    <div class="hand" id="yourHand"></div>
+    <div class="bar">
+      <span class="who">🧑 <b>You, the Challenger</b></span>
+      <span class="life"><span class="hearts" id="yourHearts"></span> <span id="yourLife"></span>
+        <span class="shield" id="yourShield"></span></span>
+      <span class="meta" id="yourMeta"></span>
+    </div>
+    <div id="log"></div>
+    <p class="hint">Click a glowing card to play it · Keys 1–7 play · Space ends turn · Shield absorbs damage first</p>
+  </section>
+
+  <section id="end" class="screen">
+    <div class="panel">
+      <h2 id="endTitle"></h2>
+      <p id="endText"></p>
+      <p id="endStats"></p>
+      <button id="againBtn">↻ &nbsp;Duel Again</button>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+// ---- Card pool: original names, suits and effects -------------------------
+const POOL = [
+  { name:"Ember Dart",    suit:"🔥", kind:"Strike", cost:1, dmg:3,  text:"Deal 3 damage." },
+  { name:"Paper Crane",   suit:"🕊️", kind:"Strike", cost:1, dmg:2,  draw:1, text:"Deal 2 damage. Draw a card." },
+  { name:"Festival Drum", suit:"🥁", kind:"Strike", cost:2, dmg:5,  text:"Deal 5 damage." },
+  { name:"Sky Lantern",   suit:"🏮", kind:"Strike", cost:3, dmg:8,  text:"Deal 8 damage. The big one." },
+  { name:"Bamboo Screen", suit:"🎋", kind:"Guard",  cost:1, shield:4, text:"Gain 4 shield." },
+  { name:"Stone Turtle",  suit:"🐢", kind:"Guard",  cost:2, shield:7, text:"Gain 7 shield." },
+  { name:"Warm Tea",      suit:"🍵", kind:"Mend",   cost:1, heal:4, text:"Restore 4 life." },
+  { name:"Moon Cake",     suit:"🥮", kind:"Mend",   cost:2, heal:7, text:"Restore 7 life." },
+  { name:"Fireflies",     suit:"✨", kind:"Trick",  cost:1, draw:2, text:"Draw 2 cards." },
+  { name:"Night Market",  suit:"🌙", kind:"Trick",  cost:2, draw:2, shield:3, text:"Draw 2 cards. Gain 3 shield." },
+];
+const MAX_LIFE = 20, ENERGY_PER_TURN = 3, HAND_LIMIT = 7;
+
+let S; // game state
+function buildDeck() {
+  const deck = [];
+  for (const c of POOL) { deck.push({...c}); deck.push({...c}); }
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+function newPlayer() { return { life: MAX_LIFE, shield: 0, hand: [], deck: buildDeck(), discard: [] }; }
+function draw(p, n) {
+  for (let i = 0; i < n; i++) {
+    if (!p.deck.length) { p.deck = p.discard; p.discard = [];
+      for (let k = p.deck.length - 1; k > 0; k--) {
+        const j = Math.floor(Math.random() * (k + 1)); [p.deck[k], p.deck[j]] = [p.deck[j], p.deck[k]]; } }
+    if (p.deck.length && p.hand.length < HAND_LIMIT) p.hand.push(p.deck.pop());
+  }
+}
+function log(msg, cls) {
+  const el = document.getElementById("log");
+  const div = document.createElement("div"); div.className = cls || "sys"; div.textContent = msg;
+  el.appendChild(div); el.scrollTop = el.scrollHeight;
+}
+function applyCard(card, me, foe, who) {
+  const parts = [];
+  if (card.dmg) {
+    const absorbed = Math.min(foe.shield, card.dmg);
+    foe.shield -= absorbed; foe.life -= (card.dmg - absorbed);
+    parts.push(`deals ${card.dmg} damage${absorbed ? ` (${absorbed} blocked by shield)` : ""}`);
+  }
+  if (card.shield) { me.shield += card.shield; parts.push(`gains ${card.shield} shield`); }
+  if (card.heal) { const h = Math.min(card.heal, MAX_LIFE - me.life); me.life += h; parts.push(`restores ${h} life`); }
+  if (card.draw) { draw(me, card.draw); parts.push(`draws ${card.draw} card${card.draw > 1 ? "s" : ""}`); }
+  log(`${who} plays ${card.suit} ${card.name} — ${parts.join(", ")}.`, who === "You" ? "you" : "foe");
+}
+function hearts(life) { const n = Math.max(0, Math.ceil(life / 4)); return "♥".repeat(n) + "♡".repeat(5 - n); }
+
+function render() {
+  const { you, foe } = S;
+  document.getElementById("foeLife").textContent = `${Math.max(0, foe.life)} / ${MAX_LIFE}`;
+  document.getElementById("yourLife").textContent = `${Math.max(0, you.life)} / ${MAX_LIFE}`;
+  document.getElementById("foeHearts").textContent = hearts(foe.life);
+  document.getElementById("yourHearts").textContent = hearts(you.life);
+  document.getElementById("foeShield").textContent = foe.shield ? `🛡 ${foe.shield}` : "";
+  document.getElementById("yourShield").textContent = you.shield ? `🛡 ${you.shield}` : "";
+  document.getElementById("foeMeta").textContent = `Deck ${foe.deck.length} · Discard ${foe.discard.length}`;
+  document.getElementById("yourMeta").textContent = `Deck ${you.deck.length} · Discard ${you.discard.length}`;
+  document.getElementById("energy").textContent =
+    "🏮".repeat(S.energy) + "·".repeat(Math.max(0, ENERGY_PER_TURN - S.energy));
+  document.getElementById("turnMeta").textContent =
+    `Turn ${S.turn} · ${S.phase === "you" ? "Your move" : "Keeper's move…"}`;
+  document.getElementById("endBtn").disabled = S.phase !== "you" || S.over;
+
+  const fh = document.getElementById("foeHand"); fh.innerHTML = "";
+  foe.hand.forEach(() => { const d = document.createElement("div");
+    d.className = "card back"; d.textContent = "🏮"; fh.appendChild(d); });
+
+  const yh = document.getElementById("yourHand"); yh.innerHTML = "";
+  you.hand.forEach((card, i) => {
+    const d = document.createElement("div");
+    const playable = S.phase === "you" && !S.over && card.cost <= S.energy;
+    d.className = "card" + (playable ? " playable" : card.cost > S.energy ? " unaffordable" : "");
+    d.innerHTML = `<div class="cost">${card.cost}</div><div class="suit">${card.suit}</div>
+      <div class="name">${card.name}</div><div class="kind">${card.kind}</div>
+      <div class="text">${card.text}</div><div class="key">[${i + 1}]</div>`;
+    if (playable) d.onclick = () => playCard(i);
+    yh.appendChild(d);
+  });
+}
+function checkEnd() {
+  if (S.foe.life <= 0 || S.you.life <= 0) {
+    S.over = true;
+    const won = S.foe.life <= 0;
+    setTimeout(() => {
+      show("end");
+      document.getElementById("endTitle").textContent = won ? "🏆 Victory!" : "🌑 Defeat";
+      document.getElementById("endText").textContent = won
+        ? "The Keeper bows and hands you the market's brightest lantern. The night is yours."
+        : "Your lanterns gutter and go out. The Keeper keeps the market — this time.";
+      document.getElementById("endStats").textContent =
+        `Finished on turn ${S.turn} · Your life ${Math.max(0, S.you.life)} · Keeper's life ${Math.max(0, S.foe.life)}`;
+    }, 900);
+    return true;
+  }
+  return false;
+}
+function playCard(i) {
+  if (S.phase !== "you" || S.over) return;
+  const card = S.you.hand[i];
+  if (!card || card.cost > S.energy) return;
+  S.energy -= card.cost;
+  S.you.hand.splice(i, 1); S.you.discard.push(card);
+  applyCard(card, S.you, S.foe, "You");
+  render(); checkEnd();
+}
+function foeTurn() {
+  S.phase = "foe"; render();
+  let energy = ENERGY_PER_TURN;
+  const step = () => {
+    if (S.over) return;
+    // Simple, readable AI: heal when hurt, shield when exposed, else hit hard.
+    const affordable = S.foe.hand.map((c, i) => [c, i]).filter(([c]) => c.cost <= energy);
+    if (!affordable.length) return finishFoe();
+    affordable.sort((a, b) => score(b[0]) - score(a[0]));
+    const [card, idx] = affordable[0];
+    if (score(card) <= 0) return finishFoe();
+    energy -= card.cost;
+    S.foe.hand.splice(idx, 1); S.foe.discard.push(card);
+    applyCard(card, S.foe, S.you, "The Keeper");
+    render();
+    if (checkEnd()) return;
+    setTimeout(step, 850);
+  };
+  function score(c) {
+    let s = (c.dmg || 0) * 2 + (c.shield || 0) + (c.draw || 0) * 2;
+    if (c.heal) s += S.foe.life <= 10 ? c.heal * 2 : 0;
+    if (c.shield && S.foe.shield >= 7) s -= 6;
+    return s;
+  }
+  function finishFoe() {
+    draw(S.foe, 1);
+    S.turn++; S.energy = ENERGY_PER_TURN; S.phase = "you";
+    draw(S.you, 1);
+    log(`— Turn ${S.turn}: your move. —`, "sys");
+    render();
+  }
+  setTimeout(step, 700);
+}
+function show(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
+}
+function start() {
+  S = { you: newPlayer(), foe: newPlayer(), energy: ENERGY_PER_TURN, turn: 1, phase: "you", over: false };
+  draw(S.you, 5); draw(S.foe, 5);
+  document.getElementById("log").innerHTML = "";
+  show("table");
+  log("The duel begins. You move first — click a card, or press its number key.", "sys");
+  render();
+}
+document.getElementById("startBtn").onclick = start;
+document.getElementById("againBtn").onclick = start;
+document.getElementById("endBtn").onclick = () => { if (S && S.phase === "you" && !S.over) foeTurn(); };
+document.addEventListener("keydown", e => {
+  if (!S || S.over || !document.getElementById("table").classList.contains("on")) return;
+  if (e.code === "Space") { e.preventDefault(); if (S.phase === "you") foeTurn(); }
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= 7) playCard(n - 1);
+});
+// Decorative drifting lanterns
+const wrap = document.getElementById("lanterns");
+for (let i = 0; i < 26; i++) {
+  const s = document.createElement("span");
+  s.style.left = Math.random() * 100 + "%";
+  s.style.top = Math.random() * 90 + "%";
+  s.style.animationDelay = (Math.random() * 6) + "s";
+  s.style.opacity = 0.35 + Math.random() * 0.6;
+  wrap.appendChild(s);
+}
+</script>
+</body>
+</html>
